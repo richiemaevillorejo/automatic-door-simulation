@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automatic Door Physics Simulation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #000;
+        }
+        canvas { display: block; }
+
+        /* HUD Panel */
+        #info {
+            position: absolute;
+            top: 18px;
+            left: 18px;
+            background: rgba(8, 12, 24, 0.82);
+            padding: 18px 20px 14px;
+            border-radius: 14px;
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(99, 179, 237, 0.18);
+            box-shadow: 0 8px 40px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06);
+            z-index: 10;
+            min-width: 270px;
+        }
+        #info h1 {
+            font-size: 0.7rem;
+            margin: 0 0 14px 0;
+            color: #63b3ed;
+            border-bottom: 1px solid rgba(99, 179, 237, 0.2);
+            padding-bottom: 9px;
+            text-transform: uppercase;
+            letter-spacing: 2.5px;
+            font-weight: 600;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 8px 0;
+            font-size: 0.82rem;
+        }
+        .hud-label {
+            color: #94a3b8;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+        .hud-value {
+            font-family: 'Share Tech Mono', 'Courier New', monospace;
+            font-size: 0.88rem;
+            color: #f0abfc;
+            padding: 2px 8px;
+            background: rgba(240, 171, 252, 0.08);
+            border-radius: 5px;
+            border: 1px solid rgba(240, 171, 252, 0.15);
+            min-width: 80px;
+            text-align: right;
+        }
+        #statusBadge {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.82rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 5px;
+            letter-spacing: 1.5px;
+            transition: background 0.3s, color 0.3s;
+        }
+        .badge-closed   { background: rgba(239,68,68,0.15);  color:#f87171; border:1px solid rgba(239,68,68,0.3); }
+        .badge-opening  { background: rgba(34,197,94,0.15);  color:#4ade80; border:1px solid rgba(34,197,94,0.3); }
+        .badge-open     { background: rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); }
+        .badge-closing  { background: rgba(234,88,12,0.15);  color:#fb923c; border:1px solid rgba(234,88,12,0.3); }
+        .badge-awaiting { background: rgba(148,163,184,0.15); color:#94a3b8; border:1px solid rgba(148,163,184,0.3); }
+
+
+        .divider { height:1px; background: rgba(99,179,237,0.1); margin: 10px 0; }
+
+        .dashboard-btn {
+            margin-top: 14px;
+            width: 100%;
+            color: #fff;
+            border: none;
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 700;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-family: 'Inter', sans-serif;
+            display: block;
+        }
+        #resetBtn {
+            background: linear-gradient(135deg, #2563eb, #1e40af);
+            box-shadow: 0 4px 14px rgba(37,99,235,0.4);
+        }
+        #viewResultsBtn {
+            background: linear-gradient(135deg, #a855f7, #6b21a8);
+            box-shadow: 0 4px 14px rgba(168,85,247,0.4);
+            display: none;
+            margin-top: 14px;
+        }
+        .dashboard-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+        #resetBtn:hover { box-shadow: 0 6px 20px rgba(37,99,235,0.5); }
+        #startSimBtn {
+            background: linear-gradient(135deg, #059669, #047857);
+            box-shadow: 0 4px 14px rgba(5, 150, 105, 0.4);
+            margin-top: 14px;
+        }
+        #startSimBtn:hover { box-shadow: 0 6px 20px rgba(5, 150, 105, 0.5); }
+        #viewResultsBtn:hover { box-shadow: 0 6px 20px rgba(168,85,247,0.5); }
+        .dashboard-btn:active { transform: translateY(1px); }
+
+
+        /* Side Pop-up Panel */
+        .modal-overlay {
+            position: fixed;
+            top: 18px;
+            left: 310px; /* Positioned right next to the Telemetry HUD */
+            z-index: 1000;
+            display: none;
+            animation: sideSlide 0.3s ease-out;
+        }
+        @keyframes sideSlide {
+            from { transform: translateX(-10px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .modal-content {
+            background: rgba(8, 12, 24, 0.88);
+            border: 1px solid rgba(168, 85, 247, 0.3);
+            border-radius: 14px;
+            padding: 18px;
+            width: 280px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            position: relative;
+        }
+        .close-modal {
+            position: absolute;
+            top: 12px; right: 12px;
+            color: #94a3b8; font-size: 1.2rem; cursor: pointer;
+        }
+        .close-modal:hover { color: #f87171; }
+
+        #summary-panel {
+            background: none;
+            border: none;
+            padding: 0;
+            margin: 0;
+            display: block !important; 
+        }
+        #summary-panel h2 {
+            font-size: 0.65rem;
+            color: #fb923c;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        /* New Settings Panel */
+        #settings-panel {
+            margin-top: 14px;
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 8px;
+            padding: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #settings-panel h3 { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; margin-bottom: 8px; letter-spacing: 1px; }
+        .input-group { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+        .input-group label { font-size: 0.7rem; color: #cbd5e1; }
+        .input-group input { width: 50%; background: #0f172a; border: 1px solid #334155; color: #fff; border-radius: 4px; padding: 2px 6px; font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; }
+        .math-text {
+            color: #a7f3d0;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.75rem;
+            margin-bottom: 6px;
+        }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            color: rgba(255,255,255,0.55);
+            font-weight: 500;
+            background: rgba(0,0,0,0.4);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            pointer-events: none;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(6px);
+        }
+
+        /* Sensor indicator dot */
+        #sensorDot {
+            display: inline-block;
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #3b82f6;
+            box-shadow: 0 0 6px #3b82f6;
+            margin-right: 6px;
+            vertical-align: middle;
+            transition: background 0.2s, box-shadow 0.2s;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h1>⚡ Door System Telemetry</h1>
+        <div class="hud-row">
+            <span class="hud-label"><span id="sensorDot"></span>Status</span>
+            <span id="statusBadge" class="badge-closed">CLOSED</span>
+        </div>
+        <div class="divider"></div>
+        <div class="hud-row">
+            <span class="hud-label">Dist to Sensor</span>
+            <span class="hud-value"><span id="distanceVal">--</span> m</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">Gravity (g)</span>
+            <span class="hud-value" style="color: #94a3b8;">9.81 m/s²</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">Applied Motor Force (F<sub>m</sub>)</span>
+            <span class="hud-value" style="color: #60a5fa;"><span id="motorForce">0</span> N</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">Friction Force (F<sub>f</sub>)</span>
+            <span class="hud-value" style="color: #f87171;"><span id="frictionVal">0</span> N</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label" style="font-weight: 700; color: #f0abfc;">TOTAL NET FORCE (F<sub>net</sub>)</span>
+            <span class="hud-value" style="background: rgba(240, 171, 252, 0.2); border: 1px solid #f0abfc;"><span id="netForceVal">0</span> N</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">Acceleration (a)</span>
+            <span class="hud-value"><span id="doorAccel">0.00</span> m/s²</span>
+        </div>
+        <div class="hud-row">
+            <span class="hud-label">Velocity (v)</span>
+            <span class="hud-value"><span id="doorVel">0.00</span> m/s</span>
+        </div>
+        
+
+        <div id="settings-panel">
+            <h3>⚙️ Simulation Parameters</h3>
+            <div class="input-group">
+                <label>Door Mass (kg)</label>
+                <input type="number" id="inputMass" value="0" min="0" max="200">
+            </div>
+            <div class="input-group">
+                <label>Motor Power (N)</label>
+                <input type="number" id="inputForce" value="0" min="0" max="1000">
+            </div>
+            <div class="input-group">
+                <label>Friction (μ)</label>
+                <input type="number" id="inputFric" value="0" step="0.01" min="0" max="1">
+            </div>
+            <div class="divider" style="opacity: 0.2; margin: 8px 0;"></div>
+            <div class="input-group">
+                <label>Walk Speed (m/s)</label>
+                <input type="number" id="inputWalkSpeed" value="1.5" step="0.1" min="0.5" max="4">
+            </div>
+            <div class="input-group">
+                <label>Sensor Range (m)</label>
+                <input type="number" id="inputSensorRange" value="2.0" step="0.5" min="1" max="10">
+            </div>
+            <div style="font-size: 0.6rem; color: #63b3ed; text-align: center; margin-top: 4px;">Changes apply in real-time</div>
+
+        </div>
+
+        <button id="startSimBtn" class="dashboard-btn" style="display: none;">▶ Run Simulation</button>
+        <button id="viewResultsBtn" class="dashboard-btn">📊 View Results Summary</button>
+
+        <button id="resetBtn" class="dashboard-btn">↺ Restart Approach</button>
+    </div>
+
+    <!-- Results Modal Overlay -->
+    <div id="resultsModal" class="modal-overlay">
+        <div class="modal-content">
+            <span id="closeModal" class="close-modal">&times;</span>
+            <div id="summary-panel">
+                <h2 style="font-size: 0.75rem; color: #f0abfc; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1.5px; border-bottom: 1px solid rgba(240, 171, 252, 0.2); padding-bottom: 8px;">📊 Results Summary</h2>
+                <div class="math-text" style="font-size: 0.82rem; margin: 8px 0;">Applied Force (F<sub>m</sub>): <span id="sumFm" style="color:#60a5fa">0</span> N</div>
+                <div class="math-text" style="font-size: 0.82rem; margin: 8px 0;">Friction Force (F<sub>f</sub>): <span id="sumFf" style="color:#f87171">0.0</span> N</div>
+                <div class="math-text" style="font-size: 0.88rem; margin: 10px 0; font-weight:700;">Total Net Force (F<sub>net</sub>): <span id="sumFnet" style="color:#f0abfc">0.0</span> N</div>
+                <div class="math-text" style="font-size: 0.82rem; margin: 8px 0;">Acceleration (a): <span id="sumA" style="color:#4ade80">0.00</span> m/s²</div>
+                <div class="math-text" style="font-size: 0.82rem; margin: 8px 0;">Max Velocity (v): <span id="sumV" style="color:#818cf8">0.00</span> m/s</div>
+                <div class="math-text" style="font-size: 0.82rem; margin: 8px 0;">Opening Time (t): <span id="sumT" style="color:#fbbf24">0.00</span> s</div>
+                <div class="math-text" id="massFormula" style="color:#63b3ed; margin-top:15px; font-size: 0.7rem; border-top: 1px solid rgba(255,255,255,0.1); padding-top:10px;">
+                    Formula: a = F_net / m<br>
+                    (Mass = 60 kg)
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="controls-hint">🖱️ Drag to Rotate &nbsp;•&nbsp; Scroll to Zoom</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // =====================================================================
+        // RENDERER
+        // =====================================================================
+        const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        document.body.appendChild(renderer.domElement);
+
+        // =====================================================================
+        // SCENE & SKY
+        // =====================================================================
+        const scene = new THREE.Scene();
+
+        // Procedural sky gradient via canvas
+        const skyCanvas = document.createElement('canvas');
+        skyCanvas.width = 2; skyCanvas.height = 512;
+        const skyCtx = skyCanvas.getContext('2d');
+        const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 512);
+        skyGrad.addColorStop(0.0,  '#0f172a');
+        skyGrad.addColorStop(0.25, '#1e3a5f');
+        skyGrad.addColorStop(0.55, '#3b82c4');
+        skyGrad.addColorStop(0.78, '#93c5e8');
+        skyGrad.addColorStop(1.0,  '#e0eaf4');
+        skyCtx.fillStyle = skyGrad;
+        skyCtx.fillRect(0, 0, 2, 512);
+        const skyTex = new THREE.CanvasTexture(skyCanvas);
+        skyTex.mapping = THREE.EquirectangularReflectionMapping;
+        scene.background = skyTex;
+        scene.environment = skyTex;
+        scene.fog = new THREE.Fog(0xc8dff0, 35, 90);
+
+        // =====================================================================
+        // CAMERA
+        // =====================================================================
+        const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 300);
+        camera.position.set(8, 5, 20);
+
+        // =====================================================================
+        // CONTROLS
+        // =====================================================================
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 2, 2);
+        controls.maxPolarAngle = Math.PI / 2 - 0.04;
+        controls.minDistance = 5;
+        controls.maxDistance = 60;
+
+        // =====================================================================
+        // LIGHTING
+        // =====================================================================
+        const ambientLight = new THREE.AmbientLight(0xcce0ff, 0.6);
+        scene.add(ambientLight);
+
+        // Sun
+        const sunLight = new THREE.DirectionalLight(0xfff8e7, 2.2);
+        sunLight.position.set(-18, 28, 20);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 4096;
+        sunLight.shadow.mapSize.height = 4096;
+        sunLight.shadow.camera.near = 1;
+        sunLight.shadow.camera.far = 80;
+        sunLight.shadow.camera.left = -22;
+        sunLight.shadow.camera.right = 22;
+        sunLight.shadow.camera.top = 22;
+        sunLight.shadow.camera.bottom = -22;
+        sunLight.shadow.bias = -0.0003;
+        sunLight.shadow.radius = 2;
+        scene.add(sunLight);
+
+        // Sky fill / bounce
+        const skyFill = new THREE.DirectionalLight(0x9bc4e2, 0.7);
+        skyFill.position.set(10, 12, -8);
+        scene.add(skyFill);
+
+        // Interior warm light
+        const interiorLight = new THREE.PointLight(0xfff3cd, 2.2, 22);
+        interiorLight.position.set(0, 4, -6);
+        interiorLight.castShadow = false;
+        scene.add(interiorLight);
+
+        // Entrance accent
+        const entranceLight = new THREE.SpotLight(0xffffff, 1.5, 12, Math.PI / 5, 0.4, 1.5);
+        entranceLight.position.set(0, 9, 2);
+        entranceLight.target.position.set(0, 0, 2);
+        scene.add(entranceLight);
+        scene.add(entranceLight.target);
+
+        // =====================================================================
+        // PROCEDURAL TEXTURES
+        // =====================================================================
+        function makeConcreteTex(w, h, baseColor, lineColor) {
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = baseColor;
+            ctx.fillRect(0, 0, w, h);
+            // tile lines
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = 1.5;
+            const tileW = w / 4, tileH = h / 4;
+            for (let x = 0; x <= w; x += tileW) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+            for (let y = 0; y <= h; y += tileH) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+            // noise
+            for (let i=0;i<400;i++) {
+                const px=Math.random()*w, py=Math.random()*h, a=Math.random()*0.06;
+                ctx.fillStyle=`rgba(0,0,0,${a})`;
+                ctx.fillRect(px,py,2,2);
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function makeAsphaltTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2a2a2a';
+            ctx.fillRect(0,0,512,512);
+            for (let i=0;i<2000;i++) {
+                const px=Math.random()*512, py=Math.random()*512, a=Math.random()*0.1+0.02;
+                const r=Math.floor(Math.random()*60+30);
+                ctx.fillStyle=`rgba(${r},${r},${r},${a})`;
+                ctx.fillRect(px,py,Math.random()*3+1, Math.random()*3+1);
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function makeWallTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#e8ecf0';
+            ctx.fillRect(0,0,512,512);
+            // Panel lines
+            ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+            ctx.lineWidth = 2;
+            for (let y=0; y<512; y+=64) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(512,y); ctx.stroke(); }
+            for (let x=0; x<512; x+=128) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,512); ctx.stroke(); }
+            for (let i=0;i<300;i++) {
+                const px=Math.random()*512, py=Math.random()*512, a=Math.random()*0.04;
+                ctx.fillStyle=`rgba(0,0,0,${a})`;
+                ctx.fillRect(px,py,3,3);
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        const floorTex = makeConcreteTex(512, 512, '#b0b8c4', 'rgba(0,0,0,0.2)');
+        floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+        floorTex.repeat.set(20, 20);
+
+        const interiorTex = makeConcreteTex(512, 512, '#f0f2f5', 'rgba(0,0,0,0.08)');
+        interiorTex.wrapS = interiorTex.wrapT = THREE.RepeatWrapping;
+        interiorTex.repeat.set(6, 4);
+
+        const asphaltTex = makeAsphaltTex();
+        asphaltTex.wrapS = asphaltTex.wrapT = THREE.RepeatWrapping;
+        asphaltTex.repeat.set(12, 12);
+
+        const wallTex = makeWallTex();
+        wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+        wallTex.repeat.set(4, 2);
+
+        // =====================================================================
+        // GROUND: Sidewalk + Road
+        // =====================================================================
+        // Road (asphalt)
+        const roadGeo = new THREE.PlaneGeometry(120, 120);
+        const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.95, metalness: 0.02 });
+        const road = new THREE.Mesh(roadGeo, roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.position.y = -0.01;
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // Sidewalk (elevated slightly)
+        const sidewalkGeo = new THREE.PlaneGeometry(34, 30);
+        const sidewalkMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88, metalness: 0.03 });
+        const sidewalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+        sidewalk.rotation.x = -Math.PI / 2;
+        sidewalk.position.set(0, 0.06, 8);
+        sidewalk.receiveShadow = true;
+        scene.add(sidewalk);
+
+        // Curb edge
+        const curbGeo = new THREE.BoxGeometry(34, 0.12, 0.3);
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0xc0c8d0, roughness: 0.8 });
+        const curb = new THREE.Mesh(curbGeo, curbMat);
+        curb.position.set(0, 0.06, 23);
+        curb.castShadow = true;
+        scene.add(curb);
+
+        // Interior floor
+        const intFloorGeo = new THREE.PlaneGeometry(22, 14);
+        const intFloorMat = new THREE.MeshStandardMaterial({ map: interiorTex, roughness: 0.15, metalness: 0.08 });
+        const intFloor = new THREE.Mesh(intFloorGeo, intFloorMat);
+        intFloor.rotation.x = -Math.PI / 2;
+        intFloor.position.set(0, 0.02, -7);
+        intFloor.receiveShadow = true;
+        scene.add(intFloor);
+
+        // Road white lane markings
+        function addLaneMarking(x, z, w, h) {
+            const geo = new THREE.PlaneGeometry(w, h);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+            const m = new THREE.Mesh(geo, mat);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(x, 0.02, z);
+            scene.add(m);
+        }
+        // Zebra crossing
+        for (let i = -3; i <= 3; i++) {
+            addLaneMarking(i * 1.4, 28, 0.7, 3.5);
+        }
+        // Road line dashes
+        for (let z = -20; z < 22; z += 6) {
+            addLaneMarking(0, z, 0.3, 3.5);
+        }
+
+        // =====================================================================
+        // BUILDING FACADE
+        // =====================================================================
+        const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.75, metalness: 0.05 });
+        const darkMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.3 });
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0x9eb3c4, metalness: 0.95, roughness: 0.1 });
+        const goldMat  = new THREE.MeshStandardMaterial({ color: 0xb08030, metalness: 0.9, roughness: 0.15 });
+
+        // Back wall
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(28, 14, 1), wallMat);
+        backWall.position.set(0, 7, -0.5);
+        backWall.castShadow = true;
+        backWall.receiveShadow = true;
+        scene.add(backWall);
+
+        // Left wing wall
+        const lwWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 14, 12), wallMat);
+        lwWall.position.set(-8.4, 7, -6);
+        lwWall.castShadow = true; lwWall.receiveShadow = true;
+        scene.add(lwWall);
+
+        // Right wing wall
+        const rwWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 14, 12), wallMat);
+        rwWall.position.set(8.4, 7, -6);
+        rwWall.castShadow = true; rwWall.receiveShadow = true;
+        scene.add(rwWall);
+
+        // Overhang canopy
+        const canopyGeo = new THREE.BoxGeometry(18, 0.35, 4.5);
+        const canopyMat = new THREE.MeshStandardMaterial({ color: 0x1a2540, roughness: 0.4, metalness: 0.4 });
+        const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+        canopy.position.set(0, 5.8, 2.2);
+        canopy.castShadow = true;
+        scene.add(canopy);
+
+        // Canopy underside accent light strip
+        const stripGeo = new THREE.BoxGeometry(14, 0.06, 0.15);
+        const stripMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8e0, emissiveIntensity: 3 });
+        const strip = new THREE.Mesh(stripGeo, stripMat);
+        strip.position.set(0, 5.64, 3.8);
+        scene.add(strip);
+
+        // Canopy support pillars
+        [- 7, 7].forEach(x => {
+            const pillarGeo = new THREE.BoxGeometry(0.25, 5.8, 0.25);
+            const pillar = new THREE.Mesh(pillarGeo, chromeMat);
+            pillar.position.set(x, 2.9, 4.2);
+            pillar.castShadow = true;
+            scene.add(pillar);
+        });
+
+        // Door frame surround — gold chrome
+        const frameVGeo = new THREE.BoxGeometry(0.18, 5.2, 0.22);
+        const frameHGeo = new THREE.BoxGeometry(3.8, 0.18, 0.22);
+        [ -1.82, 1.82 ].forEach(x => {
+            const fm = new THREE.Mesh(frameVGeo, goldMat);
+            fm.position.set(x, 2.6, 0.06); fm.castShadow = true; scene.add(fm);
+        });
+        [5.2, 0.05].forEach(y => {
+            const fm = new THREE.Mesh(frameHGeo, goldMat);
+            fm.position.set(0, y, 0.06); fm.castShadow = true; scene.add(fm);
+        });
+
+        // Store signage — dark fascia board
+        const fasciaGeo = new THREE.BoxGeometry(16, 1.6, 0.5);
+        const fascia = new THREE.Mesh(fasciaGeo, darkMat);
+        fascia.position.set(0, 7.8, 0.25);
+        fascia.castShadow = true;
+        scene.add(fascia);
+
+        // Sign letters (simplified blocks in a row for "MALL")
+        const letterMat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffd700, emissiveIntensity: 0.5, metalness: 0.8, roughness: 0.1 });
+        const letterDims = [[0.4,1.1,0.15],[0.12,1.1,0.1],[0.4,1.1,0.15],[0.4,1.1,0.15]]; // M A L L approximation
+        const letterOffsets = [-2.0, -0.6, 0.6, 1.75];
+        letterOffsets.forEach((lx, i) => {
+            const lg = new THREE.BoxGeometry(letterDims[i][0], letterDims[i][1], letterDims[i][2]);
+            const lm = new THREE.Mesh(lg, letterMat);
+            lm.position.set(lx, 7.8, 0.55);
+            scene.add(lm);
+        });
+
+        // Side windows (glass display)
+        const windowGlassMat = new THREE.MeshPhysicalMaterial({
+            color: 0x9bc8e8, metalness: 0.05, roughness: 0.0,
+            transmission: 0.65, transparent: true, reflectivity: 0.7,
+            thickness: 0.1, envMapIntensity: 1.5
+        });
+
+        function addDisplayWindow(x, z, w, h) {
+            const wg = new THREE.BoxGeometry(w, h, 0.06);
+            const wm = new THREE.Mesh(wg, windowGlassMat);
+            wm.position.set(x, h/2 + 0.35, z);
+            scene.add(wm);
+            // Frame
+            const frameTopBot = new THREE.BoxGeometry(w+0.14, 0.1, 0.1);
+            const frameSide   = new THREE.BoxGeometry(0.1, h+0.1, 0.1);
+            const fMat = new THREE.MeshStandardMaterial({ color: 0x8090a4, metalness: 0.8, roughness: 0.2 });
+            [ (h/2+0.35 + h/2 + 0.05), (h/2+0.35 - h/2 - 0.05) ].forEach(fy => {
+                const f = new THREE.Mesh(frameTopBot, fMat); f.position.set(x, fy, z+0.08); scene.add(f);
+            });
+            [ -w/2-0.05, w/2+0.05 ].forEach(fx => {
+                const f = new THREE.Mesh(frameSide, fMat); f.position.set(x+fx, h/2+0.35, z+0.08); scene.add(f);
+            });
+        }
+        addDisplayWindow(-5.5, 0.52, 5.2, 4.8);
+        addDisplayWindow(5.5, 0.52, 5.2, 4.8);
+
+        // Coloured store display panels behind windows
+        const displayMats = [
+            new THREE.MeshStandardMaterial({ color: 0xc2410c, emissive: 0x7c1d0a, emissiveIntensity: 0.3 }),
+            new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x0f2e6e, emissiveIntensity: 0.3 })
+        ];
+        [[-5.5, displayMats[0]], [5.5, displayMats[1]]].forEach(([x, m]) => {
+            const dp = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 3.8), m);
+            dp.position.set(x, 2.4, 0.2); scene.add(dp);
+        });
+
+        // =======  SENSOR UNIT =======
+        const sensorGroup = new THREE.Group();
+        sensorGroup.position.set(0, 5.4, 0.65);
+        const sensorBody = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.5), darkMat);
+        sensorBody.castShadow = true;
+        sensorGroup.add(sensorBody);
+        // Lens dot
+        const lensMat = new THREE.MeshStandardMaterial({ color: 0x00ccff, emissive: 0x00ccff, emissiveIntensity: 2.5 });
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 12), lensMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.z = 0.28;
+        sensorGroup.add(lens);
+        scene.add(sensorGroup);
+
+        // Sensor beam (subtle cone)
+        const sensorBeamGeo = new THREE.ConeGeometry(2.5, 6, 20, 1, true);
+        const sensorBeamMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide });
+        const sensorBeam = new THREE.Mesh(sensorBeamGeo, sensorBeamMat);
+        sensorBeam.position.set(0, 2.2, 3.2);
+        sensorBeam.rotation.x = -Math.PI / 6.5;
+        scene.add(sensorBeam);
+
+        const sensorStatusLight = new THREE.PointLight(0x3b82f6, 1.2, 6);
+        sensorStatusLight.position.set(0, 5.4, 1.0);
+        scene.add(sensorStatusLight);
+
+        // =====================================================================
+        // GLASS DOORS (Realistic PBR)
+        // =====================================================================
+        const doorGroup = new THREE.Group();
+        scene.add(doorGroup);
+
+        const doorGlassMat = new THREE.MeshPhysicalMaterial({
+            color: 0xcce8ff,
+            metalness: 0.05,
+            roughness: 0.0,
+            transmission: 0.82,
+            transparent: true,
+            reflectivity: 0.8,
+            thickness: 0.18,
+            envMapIntensity: 2.0,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05
+        });
+
+        const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x8090a4, metalness: 0.9, roughness: 0.08 });
+
+        function buildDoor(side) {
+            const grp = new THREE.Group();
+            const panel = new THREE.Mesh(new THREE.BoxGeometry(1.65, 4.9, 0.06), doorGlassMat);
+            panel.castShadow = false;
+            grp.add(panel);
+
+            // Horizontal handle rail
+            const handleMat = new THREE.MeshStandardMaterial({ color: 0xb4c4d0, metalness: 0.95, roughness: 0.05 });
+            const handleGeo = new THREE.BoxGeometry(1.3, 0.07, 0.12);
+            const handle = new THREE.Mesh(handleGeo, handleMat);
+            handle.position.set(side * 0.4, 0.0, 0.1);
+            grp.add(handle);
+
+            // Vertical edge strips (aluminium frame)
+            [-0.84, 0.84].forEach(ex => {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.0, 0.1), doorFrameMat);
+                strip.position.set(ex, 0, 0);
+                strip.castShadow = true;
+                grp.add(strip);
+            });
+            // Top / bottom frame bars
+            [-2.47, 2.47].forEach(ey => {
+                const bar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.1), doorFrameMat);
+                bar.position.set(0, ey, 0);
+                bar.castShadow = true;
+                grp.add(bar);
+            });
+            return grp;
+        }
+
+        const leftDoorSys = buildDoor(-1);
+        leftDoorSys.position.set(-0.88, 2.55, 0);
+        doorGroup.add(leftDoorSys);
+
+        const rightDoorSys = buildDoor(1);
+        rightDoorSys.position.set(0.88, 2.55, 0);
+        doorGroup.add(rightDoorSys);
+
+        // =====================================================================
+        // TREES (more detailed)
+        // =====================================================================
+        function addTree(x, z, scale=1) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+
+            // Planter
+            const planterMat = new THREE.MeshStandardMaterial({ color: 0x7a8898, roughness: 0.8 });
+            const planterTop = new THREE.Mesh(new THREE.BoxGeometry(1.6*scale, 0.12, 1.6*scale), planterMat);
+            planterTop.position.y = 0.5*scale;
+            g.add(planterTop);
+            const planterBody = new THREE.Mesh(new THREE.BoxGeometry(1.5*scale, 0.5*scale, 1.5*scale), planterMat);
+            planterBody.position.y = 0.25*scale;
+            g.add(planterBody);
+            // Soil
+            const soilMat = new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.95 });
+            const soil = new THREE.Mesh(new THREE.PlaneGeometry(1.4*scale, 1.4*scale), soilMat);
+            soil.rotation.x = -Math.PI/2;
+            soil.position.y = 0.52*scale;
+            g.add(soil);
+            // Trunk (tapered)
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 });
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14*scale, 0.2*scale, 2.0*scale, 8), trunkMat);
+            trunk.position.y = 1.55*scale;
+            trunk.castShadow = true;
+            g.add(trunk);
+            // Foliage layers
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d8a4e, roughness: 0.95 });
+            [[1.4*scale, 2.9*scale], [1.1*scale, 3.7*scale], [0.75*scale, 4.3*scale]].forEach(([r,y])=>{
+                const lv = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), leafMat);
+                lv.position.y = y; lv.castShadow = true;
+                g.add(lv);
+            });
+            scene.add(g);
+        }
+        addTree(-6.5, 5, 1);
+        addTree(6.5, 5, 1);
+        addTree(-10.5, 9, 0.9);
+        addTree(10.5, 9, 0.9);
+        addTree(-14, 4, 0.8);
+        addTree(14, 4, 0.8);
+
+        // =====================================================================
+        // LAMP POSTS
+        // =====================================================================
+        function addLamp(x, z) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, metalness: 0.7, roughness: 0.3 });
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 6.5, 8), poleMat);
+            pole.position.y = 3.25;
+            pole.castShadow = true;
+            g.add(pole);
+            // Arm
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), poleMat);
+            arm.rotation.z = Math.PI / 2;
+            arm.position.set(0.6, 6.5, 0);
+            g.add(arm);
+            // Head
+            const headMat = new THREE.MeshStandardMaterial({ color: 0x222830, roughness: 0.5 });
+            const head = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.45, 8), headMat);
+            head.position.set(1.2, 6.35, 0);
+            head.castShadow = true;
+            g.add(head);
+            // Bulb glow
+            const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff8d0, emissive: 0xffe866, emissiveIntensity: 4 });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), bulbMat);
+            bulb.position.set(1.2, 6.32, 0);
+            g.add(bulb);
+            // Point light
+            const pl = new THREE.PointLight(0xffe8a0, 1.6, 14);
+            pl.position.set(1.2, 6.2, 0);
+            g.add(pl);
+            scene.add(g);
+        }
+        addLamp(-12, 6);
+        addLamp(12, 6);
+        addLamp(-12, 18);
+        addLamp(12, 18);
+
+        // =====================================================================
+        // PARKED CAR (simplified)
+        // =====================================================================
+        function addCar(x, z, color) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+            const bodyMat = new THREE.MeshStandardMaterial({ color, metalness: 0.7, roughness: 0.25 });
+            const glassCar = new THREE.MeshPhysicalMaterial({ color: 0x88aacc, transmission: 0.6, roughness: 0.05, transparent: true });
+            const tireMat  = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
+            const rimMat   = new THREE.MeshStandardMaterial({ color: 0xc8d0d8, metalness: 0.9, roughness: 0.1 });
+
+            // Lower body
+            const lower = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.9, 1.9), bodyMat);
+            lower.position.y = 0.65; lower.castShadow = true; g.add(lower);
+            // Upper cabin
+            const upper = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.75, 1.7), bodyMat);
+            upper.position.set(-0.3, 1.45, 0); upper.castShadow = true; g.add(upper);
+            // Windshield (placeholder)
+            const wind = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.65), glassCar);
+            wind.position.set(0.85, 1.45, 0); wind.rotation.y = Math.PI/2 - 0.4; g.add(wind);
+            // Wheels
+            const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.22, 14);
+            const rGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.24, 10);
+            [[-1.5, 0.36, 1.1], [1.5, 0.36, 1.1], [-1.5, 0.36, -1.1], [1.5, 0.36, -1.1]].forEach(([wx,wy,wz]) => {
+                const wh = new THREE.Mesh(wGeo, tireMat);
+                wh.rotation.x = Math.PI/2; wh.position.set(wx,wy,wz); wh.castShadow=true; g.add(wh);
+                const rm = new THREE.Mesh(rGeo, rimMat);
+                rm.rotation.x = Math.PI/2; rm.position.set(wx,wy,wz+(wz>0?0.12:-0.12)); g.add(rm);
+            });
+            scene.add(g);
+        }
+        addCar(-20, 28, 0xc0392b);
+        addCar(-14.5, 28, 0x1a5276);
+        addCar(16, 28, 0x27ae60);
+
+        // =====================================================================
+        // REALISTIC HUMANOID CHARACTER (Multiple People)
+        // =====================================================================
+        const skinMat  = new THREE.MeshStandardMaterial({ color: 0xf0b07a, roughness: 0.6 });
+        const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.9 });
+        const shoeMat  = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.75 });
+        const hairMat  = new THREE.MeshStandardMaterial({ color: 0x1c0f00, roughness: 0.9 });
+
+        function createPerson(shirtHex, startZ, speed, scale = 1.0) {
+            const personGroup = new THREE.Group();
+            scene.add(personGroup);
+            personGroup.position.set(0, 0, startZ);
+            personGroup.scale.set(scale, scale, scale);
+
+            const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.85 });
+
+            const hips = new THREE.Group();
+            hips.position.y = 1.0;
+            personGroup.add(hips);
+
+            // Torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.3), shirtMat);
+            torso.position.y = 0.36; torso.castShadow = true; hips.add(torso);
+
+            // Neck
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.18, 8), skinMat);
+            neck.position.y = 0.81; neck.castShadow = true; hips.add(neck);
+
+            // Head
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.28), skinMat);
+            head.position.y = 0.98; head.castShadow = true; hips.add(head);
+
+            // Hair cap
+            const hair = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI*2, 0, Math.PI*0.55), hairMat);
+            hair.position.y = 1.04; hair.castShadow = true; hips.add(hair);
+
+            // Eyes
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+            [-0.08, 0.08].forEach(ex => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), eyeMat);
+                eye.position.set(ex, 0.98, 0.14); hips.add(eye);
+            });
+
+            // Arms
+            function makeArm(side) {
+                const pivot = new THREE.Group();
+                pivot.position.set(side * 0.36, 0.66, 0);
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), shirtMat);
+                upper.position.y = -0.2; upper.castShadow = true; pivot.add(upper);
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.38, 0.15), skinMat);
+                lower.position.y = -0.58; lower.castShadow = true; pivot.add(lower);
+                const hand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.1), skinMat);
+                hand.position.y = -0.82; pivot.add(hand);
+                hips.add(pivot);
+                return pivot;
+            }
+            const rightArmPivot = makeArm(1);
+            const leftArmPivot  = makeArm(-1);
+
+            // Legs
+            function makeLeg(side) {
+                const pivot = new THREE.Group();
+                pivot.position.set(side * 0.16, 0, 0);
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, 0.22), jeansMat);
+                upper.position.y = -0.26; upper.castShadow = true; pivot.add(upper);
+                const lower = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.48, 0.2), jeansMat);
+                lower.position.y = -0.72; lower.castShadow = true; pivot.add(lower);
+                const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.32), shoeMat);
+                shoe.position.set(0, -1.02, 0.06); shoe.castShadow = true; pivot.add(shoe);
+                hips.add(pivot);
+                return pivot;
+            }
+            const rightLegPivot = makeLeg(1);
+            const leftLegPivot  = makeLeg(-1);
+
+            return {
+                group: personGroup,
+                hips, rightArmPivot, leftArmPivot, rightLegPivot, leftLegPivot,
+                z: startZ,
+                speed: speed,
+                timer: 0,
+                passed: false,
+                startZ: startZ
+            };
+        }
+
+        // Create only 1 person for a clearer simulation
+        let people = [
+            createPerson(0xdc2626, 17, 1.5, 1.0)       // Red shirt
+        ];
+
+        // =====================================================================
+        // PHYSICS VARIABLES
+        // =====================================================================
+
+        let doorMass = 0;
+        const maxDoorOpen = 1.65;
+        let doorState = 'CLOSED';
+        let doorOpenDist = 0;
+        let doorSpeed = 0;
+        let doorAccel = 0;
+        let activeSensorRange = 2.0;
+
+
+        // Safety Delay - how long to wait before closing after zone is clear
+        let holdOpenTimer = 0;
+        const HOLD_DURATION = 1.2; // seconds to keep open after passing
+
+        // Variables to remember peaks for the summary
+        let peakFm = 0;
+        let peakFf = 0;
+        let peakFnet = 0;
+        let peakA = 0;
+        let peakV = 0;
+        let openingTimer = 0;
+        let finalOpeningTime = 0;
+        let isTimingOpening = false;
+        let isSimulating = false;
+
+
+        // UI refs
+        const statusBadge = document.getElementById('statusBadge');
+        const sensorDot   = document.getElementById('sensorDot');
+        const uiDist   = document.getElementById('distanceVal');
+        const uiForce  = document.getElementById('motorForce');
+        const uiAccel  = document.getElementById('doorAccel');
+        const uiVel    = document.getElementById('doorVel');
+        const uiFric   = document.getElementById('frictionVal');
+        const uiNetF   = document.getElementById('netForceVal');
+        
+        const summaryPanel = document.getElementById('summary-panel'); // The inner panel
+        const resultsModal = document.getElementById('resultsModal');
+        const closeModal = document.getElementById('closeModal');
+        const viewResultsBtn = document.getElementById('viewResultsBtn');
+        const uiSumFm   = document.getElementById('sumFm');
+        const uiSumFf   = document.getElementById('sumFf');
+        const uiSumFnet = document.getElementById('sumFnet');
+        const uiSumA    = document.getElementById('sumA');
+        const uiSumV    = document.getElementById('sumV');
+        const uiSumT    = document.getElementById('sumT');
+        const massFormula = document.getElementById('massFormula');
+
+        // Input Refs
+        const inputMass = document.getElementById('inputMass');
+        const inputForce = document.getElementById('inputForce');
+        const inputFric = document.getElementById('inputFric');
+        const inputWalkSpeed = document.getElementById('inputWalkSpeed');
+        const inputSensorRange = document.getElementById('inputSensorRange');
+        const startSimBtn = document.getElementById('startSimBtn');
+
+
+
+        function syncInputs() {
+            doorMass = parseFloat(inputMass.value) || 0;
+            
+            // Apply human speed
+            const walkSpeed = parseFloat(inputWalkSpeed.value) || 1.5;
+            people.forEach(p => p.speed = walkSpeed);
+
+            // Apply sensor range
+            activeSensorRange = parseFloat(inputSensorRange.value) || 2.0;
+
+            // Update mass label in summary
+            if (massFormula) {
+                massFormula.innerHTML = `Formula: a = F_net / m<br>(Mass = ${doorMass || '--'} kg)`;
+            }
+        }
+
+
+        inputMass.addEventListener('input', syncInputs);
+        inputForce.addEventListener('input', syncInputs);
+        inputFric.addEventListener('input', syncInputs);
+        inputWalkSpeed.addEventListener('input', syncInputs);
+        inputSensorRange.addEventListener('input', syncInputs);
+
+
+        startSimBtn.addEventListener('click', () => {
+            isSimulating = true;
+            startSimBtn.style.display = 'none';
+        });
+
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            people.forEach(p => {
+                p.z = p.startZ;
+                p.group.position.set(0, 0, p.z);
+                p.timer = 0;
+                p.passed = false;
+                p.rightArmPivot.rotation.x = 0; p.leftArmPivot.rotation.x = 0;
+                p.rightLegPivot.rotation.x = 0; p.leftLegPivot.rotation.x = 0;
+            });
+            
+            // Reset summaries
+            peakFm = 0; peakFf = 0; peakFnet = 0; peakA = 0; peakV = 0;
+            openingTimer = 0; finalOpeningTime = 0; isTimingOpening = false;
+            isSimulating = false;
+            resultsModal.style.display = 'none';
+            viewResultsBtn.style.display = 'none';
+            startSimBtn.style.display = 'none'; 
+        });
+
+
+        viewResultsBtn.addEventListener('click', () => {
+            resultsModal.style.display = 'flex';
+            viewResultsBtn.style.display = 'none';
+        });
+
+        closeModal.addEventListener('click', () => {
+            resultsModal.style.display = 'none';
+            // We keep the view button hidden unless they reset, or we can show it again
+            // But usually, once viewed, they reset.
+        });
+
+        window.addEventListener('click', (e) => {
+            if (e.target === resultsModal) resultsModal.style.display = 'none';
+        });
+
+        const clock = new THREE.Clock();
+
+        function updatePhysics(dt) {
+            const mass = parseFloat(inputMass.value) || 0;
+            const force = parseFloat(inputForce.value) || 0;
+
+            if (mass <= 0 || force <= 0) {
+                // Halt simulation if inputs are missing
+                statusBadge.textContent = "AWAITING INPUT";
+                statusBadge.className = "badge-awaiting";
+                uiDist.innerText = "--";
+                uiForce.innerText = "0";
+                uiFric.innerText = "0";
+                uiNetF.innerText = "0";
+                uiAccel.innerText = "0.00";
+                uiVel.innerText = "0.00";
+                
+                people.forEach(p => {
+                    p.group.visible = false;
+                });
+                startSimBtn.style.display = 'none';
+                return;
+            }
+
+            if (!isSimulating) {
+                statusBadge.textContent = "READY";
+                statusBadge.className = "badge-open"; // Using a blue badge for ready state
+                startSimBtn.style.display = 'block';
+                people.forEach(p => {
+                    p.group.visible = false;
+                });
+                return;
+            }
+
+            let someoneInZone = false;
+            let closestActiveDist = activeSensorRange;
+
+
+            // Process each person
+            people.forEach(p => {
+                p.group.visible = true;
+                // Walk person forward
+                let isWalking = false;
+                if (p.z > -12) {
+                    p.z -= p.speed * dt;
+                    isWalking = true;
+                }
+                p.group.position.z = p.z;
+
+                if (isWalking) {
+                    p.timer += dt * 5.0 * (p.speed / 1.5); // Adjust walk cycle to speed
+                    const stride = Math.sin(p.timer);
+                    p.rightLegPivot.rotation.x =  stride * 0.65;
+                    p.leftLegPivot.rotation.x  = -stride * 0.65;
+                    p.rightArmPivot.rotation.x = -stride * 0.55;
+                    p.leftArmPivot.rotation.x  =  stride * 0.55;
+                    p.hips.position.y = 1.0 + Math.abs(Math.sin(p.timer * 2)) * 0.05;
+                    p.group.rotation.z = Math.sin(p.timer) * 0.015;
+                } else {
+                    p.rightLegPivot.rotation.x = THREE.MathUtils.lerp(p.rightLegPivot.rotation.x, 0, 0.12);
+                    p.leftLegPivot.rotation.x  = THREE.MathUtils.lerp(p.leftLegPivot.rotation.x, 0, 0.12);
+                    p.rightArmPivot.rotation.x = THREE.MathUtils.lerp(p.rightArmPivot.rotation.x, 0, 0.12);
+                    p.leftArmPivot.rotation.x  = THREE.MathUtils.lerp(p.leftArmPivot.rotation.x, 0, 0.12);
+                    p.hips.position.y = THREE.MathUtils.lerp(p.hips.position.y, 1.0, 0.1);
+                    p.group.rotation.z = 0;
+                }
+
+                // Check Sensor Logic for this individual
+                // The person is only "passed" when they have fully cleared the door frame inside (z <= -1.0)
+                if (!p.passed && p.z <= -1.0) p.passed = true;
+                
+                // If they are in the zone (approaching OR currently walking through)
+                if (p.z < activeSensorRange && !p.passed) {
+
+                    someoneInZone = true;
+                    let displayDist = p.z > 0 ? p.z : 0.0;
+                    if (displayDist < closestActiveDist) closestActiveDist = displayDist; // Track closest for HUD
+                }
+            });
+
+            // HUD Distance (Show closest person in the zone, or -- if clear)
+            if (someoneInZone) {
+                uiDist.innerText = closestActiveDist.toFixed(1);
+            } else {
+                uiDist.innerText = "0.0";
+            }
+
+            // Sensor Global Logic based on anyone being in the zone
+            if (someoneInZone) {
+                sensorStatusLight.color.setHex(0x22c55e);
+                sensorBeamMat.color.setHex(0x22c55e);
+                lensMat.color.setHex(0x00ff88);
+                lensMat.emissive.setHex(0x00ff88);
+                sensorDot.style.background = '#4ade80';
+                sensorDot.style.boxShadow = '0 0 8px #4ade80';
+                
+                // Reset the safety timer as long as someone is inside or approaching
+                holdOpenTimer = HOLD_DURATION;
+
+                if (doorState === 'CLOSED' || doorState === 'CLOSING') {
+                    doorState = 'OPENING';
+                    isTimingOpening = true;
+                    openingTimer = 0;
+                }
+            } else {
+                sensorStatusLight.color.setHex(0x3b82f6);
+                sensorBeamMat.color.setHex(0x3b82f6);
+                lensMat.color.setHex(0x00ccff);
+                lensMat.emissive.setHex(0x00ccff);
+                sensorDot.style.background = '#3b82f6';
+                sensorDot.style.boxShadow = '0 0 6px #3b82f6';
+                
+                // Countdown the safety timer when zone is empty
+                if (holdOpenTimer > 0) {
+                    holdOpenTimer -= dt;
+                } else {
+                    // Only start closing when timer has fully run out
+                    if (doorState === 'OPEN' || doorState === 'OPENING') {
+                        doorState = 'CLOSING';
+                    }
+                }
+            }
+
+
+            // Newton's Laws
+            let motorForce = 0;
+            const frictionCoef = parseFloat(inputFric.value) || 0.05;
+            const baseMotorPower = parseFloat(inputForce.value) || 250;
+            const frictionForce = frictionCoef * doorMass * 9.81;
+
+            if (doorState === 'OPENING') {
+                if (isTimingOpening) openingTimer += dt;
+
+                if (doorOpenDist >= maxDoorOpen - 0.02) {
+                    // Reached fully open
+                    if (isTimingOpening) {
+                        finalOpeningTime = openingTimer;
+                        isTimingOpening = false;
+                    }
+                    motorForce = 0; 
+                    doorSpeed = 0; 
+                    doorOpenDist = maxDoorOpen;
+                    doorState = 'OPEN';
+                } else if (doorOpenDist > maxDoorOpen * 0.6) {
+                    // Brake to slow down, but don't let it reverse. If too slow, push gently.
+                    if (doorSpeed > 0.6) {
+                        motorForce = -(baseMotorPower * 0.72); // Dynamic Brake based on power
+                    } else if (doorSpeed < 0.2) {
+                        motorForce = baseMotorPower * 0.48; // Gentle push
+                    } else {
+                        motorForce = 0; // Coast
+                    }
+                } else {
+                    motorForce = baseMotorPower; // Strong initial push from input
+                }
+            } else if (doorState === 'CLOSING') {
+                if (doorOpenDist > 0.02) {
+                    motorForce = -baseMotorPower; // Exactly what was input, reversed
+                } else {
+                    motorForce = 0; doorSpeed = 0;
+                    doorOpenDist = 0; doorState = 'CLOSED';
+                }
+            }
+
+            if (Math.abs(doorSpeed) > 0.001 || motorForce !== 0) {
+                const moveDir = doorSpeed > 0 ? 1 : (doorSpeed < 0 ? -1 : (motorForce > 0 ? 1 : -1));
+                let netForce = motorForce - (frictionForce * moveDir);
+                if (Math.abs(doorSpeed) < 0.05 && Math.abs(motorForce) <= frictionForce && (doorState === 'CLOSED' || doorState === 'OPEN')) {
+                    netForce = 0; doorSpeed = 0;
+                }
+                
+                if (doorMass > 0) {
+                    doorAccel = netForce / doorMass;
+                } else {
+                    doorAccel = 0;
+                }
+                
+                doorSpeed += doorAccel * dt;
+                doorOpenDist += doorSpeed * dt;
+            } else {
+                doorAccel = 0;
+            }
+
+            if (doorOpenDist > maxDoorOpen) { doorOpenDist = maxDoorOpen; doorSpeed = 0; }
+            if (doorOpenDist < 0) { doorOpenDist = 0; doorSpeed = 0; }
+
+            leftDoorSys.position.x  = -0.88 - doorOpenDist;
+            rightDoorSys.position.x =  0.88 + doorOpenDist;
+
+            // HUD
+            const badgeMap = { CLOSED: ['CLOSED','badge-closed'], OPENING: ['OPENING','badge-opening'], OPEN: ['OPEN','badge-open'], CLOSING: ['CLOSING','badge-closing'] };
+            const [label, cls] = badgeMap[doorState];
+            statusBadge.textContent = label;
+            statusBadge.className = cls;
+            uiForce.innerText = motorForce.toFixed(0);
+            uiFric.innerText  = frictionForce.toFixed(1);
+            uiNetF.innerText  = (motorForce !== 0 || Math.abs(doorSpeed) > 0.01) ? (motorForce - (frictionForce * (doorSpeed > 0 ? 1 : (doorSpeed < 0 ? -1 : (motorForce > 0 ? 1 : -1))))).toFixed(1) : "0";
+            uiAccel.innerText = doorAccel.toFixed(2);
+            uiVel.innerText   = Math.abs(doorSpeed).toFixed(2);
+
+            // Track peaks for the summary
+            const currentNetAbs = Math.abs(motorForce !== 0 ? (motorForce - (frictionForce * (doorSpeed > 0 ? 1 : (doorSpeed < 0 ? -1 : (motorForce > 0 ? 1 : -1))))) : 0);
+            
+            if (Math.abs(motorForce) > peakFm) peakFm = Math.abs(motorForce);
+            if (frictionForce > peakFf) peakFf = frictionForce;
+            if (currentNetAbs > peakFnet) peakFnet = currentNetAbs;
+            if (Math.abs(doorAccel) > peakA) peakA = Math.abs(doorAccel);
+            if (Math.abs(doorSpeed) > peakV) peakV = Math.abs(doorSpeed);
+ 
+            // Show result button when movement happens
+            if (peakFm > 0 || peakV > 0.01) {
+                if (summaryPanel.style.display !== 'block') {
+                    viewResultsBtn.style.display = 'block';
+                }
+                
+                uiSumFm.innerText   = peakFm.toFixed(0);
+                uiSumFf.innerText   = peakFf.toFixed(1);
+                uiSumFnet.innerText = peakFnet.toFixed(1);
+                uiSumA.innerText    = peakA.toFixed(2);
+                uiSumV.innerText    = peakV.toFixed(2);
+                uiSumT.innerText    = finalOpeningTime.toFixed(2);
+            }
+        }
+
+        // =====================================================================
+        // RENDER LOOP
+        // =====================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            updatePhysics(dt > 0.1 ? 0.1 : dt);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
